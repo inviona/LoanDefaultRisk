@@ -9,6 +9,7 @@ import {
   FileText,
   TrendingDown,
   TrendingUp,
+  Loader2,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -16,11 +17,8 @@ import { RiskGauge } from "@/components/dashboard/risk-gauge"
 import { CreditRadar } from "@/components/results/credit-radar"
 import { RatioBar } from "@/components/results/ratio-bar"
 import { InsightsPanel } from "@/components/results/insights-panel"
-import {
-  mockPredictions,
-  mockApplications,
-  generateInsightsFromPrediction,
-} from "@/lib/mock-data"
+import { generateInsightsFromPrediction } from "@/lib/mock-data"
+import { createClient } from "@/lib/supabase/client"
 import type { PredictionResult } from "@/lib/types"
 import { getRiskColor, getRiskLevel } from "@/lib/constants"
 
@@ -41,44 +39,98 @@ export default function ResultsPage() {
   const params = useParams()
   const router = useRouter()
   const id = params.id as string
+  const supabase = createClient()
   const [result, setResult] = useState<ResultWithFormData | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    // Check sessionStorage for new predictions
-    const stored = sessionStorage.getItem(`prediction-${id}`)
-    if (stored) {
-      const parsed = JSON.parse(stored) as ResultWithFormData
-
-      // Generate insights if not present
-      if (!parsed.insights && parsed.formData) {
-        parsed.insights = generateInsightsFromPrediction(
-          parsed.probability,
-          parsed.formData
-        )
+    async function loadResult() {
+      // 1. Check sessionStorage first (for newly submitted applications)
+      const stored = sessionStorage.getItem(`prediction-${id}`)
+      if (stored) {
+        const parsed = JSON.parse(stored) as ResultWithFormData
+        if (!parsed.insights && parsed.formData) {
+          parsed.insights = generateInsightsFromPrediction(
+            parsed.probability,
+            parsed.formData
+          )
+        }
+        setResult(parsed)
+        setLoading(false)
+        return
       }
 
-      setResult(parsed)
+      // 2. Fetch from Supabase
+      const { data: prediction } = await supabase
+        .from("predictions")
+        .select(
+          `
+          *,
+          loan_applications (
+            id, full_name, loan_amount, loan_purpose, annual_income, 
+            person_emp_length, credit_score
+          )
+        `
+        )
+        .eq("application_id", id)
+        .single()
+
+      if (prediction) {
+        const app = prediction.loan_applications as Record<string, unknown> | null
+        const fi = (prediction.feature_importances as Record<string, number>) || {}
+
+        const resultData: ResultWithFormData = {
+          applicationId: id,
+          probability: prediction.default_probability,
+          prediction: prediction.default_probability >= 0.5 ? 1 : 0,
+          riskLevel: prediction.risk_label,
+          riskScore: prediction.risk_score,
+          financialRatios: {
+            creditToIncome: fi.creditToIncome ?? 0,
+            annuityToIncome: fi.annuityToIncome ?? 0,
+            employmentStability: fi.employmentStability ?? 0,
+            creditToGoods: fi.creditToGoods ?? 0,
+          },
+          creditScores: {
+            extSource1: fi.extSource1 ?? 0.5,
+            extSource2: fi.extSource2 ?? 0.5,
+            extSource3: fi.extSource3 ?? 0.5,
+          },
+          insights: [],
+          formData: {
+            totalIncome: (app?.annual_income as number) ?? 0,
+            creditAmount: (app?.loan_amount as number) ?? 0,
+            annuity: 0,
+            goodsPrice: 0,
+            extSource1: fi.extSource1 ?? 0.5,
+            extSource2: fi.extSource2 ?? 0.5,
+            extSource3: fi.extSource3 ?? 0.5,
+            yearsEmployed: (app?.person_emp_length as number) ?? 0,
+          },
+        }
+
+        resultData.insights = generateInsightsFromPrediction(
+          resultData.probability,
+          resultData.formData!
+        )
+
+        setResult(resultData)
+        setLoading(false)
+        return
+      }
+
+      // Not found
       setLoading(false)
-      return
     }
 
-    // Check mock data
-    if (mockPredictions[id]) {
-      setResult(mockPredictions[id])
-      setLoading(false)
-      return
-    }
-
-    // Not found
-    setLoading(false)
-  }, [id])
+    loadResult()
+  }, [id, supabase])
 
   if (loading) {
     return (
       <div className="flex h-96 items-center justify-center">
         <div className="text-center space-y-3">
-          <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+          <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" />
           <p className="text-sm text-muted-foreground">
             Loading prediction results...
           </p>
@@ -107,7 +159,6 @@ export default function ResultsPage() {
     )
   }
 
-  const app = mockApplications.find((a) => a.id === id)
   const riskLevel = result.riskLevel || getRiskLevel(result.riskScore)
   const riskColor = getRiskColor(riskLevel)
 
@@ -125,8 +176,7 @@ export default function ResultsPage() {
               Prediction Results
             </h1>
             <p className="text-sm text-muted-foreground">
-              Application {id}
-              {app ? ` - ${app.loanType}` : ""}
+              Application {id.slice(0, 8)}...
             </p>
           </div>
         </div>
@@ -155,7 +205,7 @@ export default function ResultsPage() {
 
       {/* Main grid */}
       <div className="grid gap-6 lg:grid-cols-5">
-        {/* Left column - 3 cols */}
+        {/* Left column */}
         <div className="space-y-6 lg:col-span-3">
           {/* Risk Score + Probability */}
           <div className="rounded-xl border border-border bg-card p-6">
@@ -235,7 +285,7 @@ export default function ResultsPage() {
           </div>
         </div>
 
-        {/* Right column - 2 cols */}
+        {/* Right column */}
         <div className="space-y-6 lg:col-span-2">
           {/* Credit Radar */}
           <div className="rounded-xl border border-border bg-card p-6">
@@ -290,7 +340,9 @@ export default function ResultsPage() {
       {/* Actions */}
       <div className="flex items-center justify-between rounded-xl border border-border bg-card p-6">
         <div>
-          <h3 className="font-semibold text-card-foreground">What's next?</h3>
+          <h3 className="font-semibold text-card-foreground">
+            {"What's next?"}
+          </h3>
           <p className="text-sm text-muted-foreground">
             Submit a new application or review your dashboard.
           </p>

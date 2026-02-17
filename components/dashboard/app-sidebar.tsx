@@ -5,10 +5,11 @@ import { usePathname } from "next/navigation"
 import {
   LayoutDashboard,
   FilePlus,
-  FileText,
+  History,
   Shield,
-  Settings,
   LogOut,
+  Users,
+  BarChart3,
 } from "lucide-react"
 import {
   Sidebar,
@@ -22,20 +23,25 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
+import { useRole } from "@/components/dashboard/role-provider"
 
-const navItems = [
+const individualNav = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "New Application", href: "/apply", icon: FilePlus },
-  { label: "My Applications", href: "/dashboard", icon: FileText },
-  { label: "Risk Profile", href: "/dashboard", icon: Shield },
+  { label: "My Applications", href: "/history", icon: History },
 ]
 
-const bottomItems = [
-  { label: "Settings", href: "/dashboard", icon: Settings },
+const businessNav = [
+  { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { label: "All Applications", href: "/history", icon: Users },
+  { label: "Analytics", href: "/dashboard", icon: BarChart3 },
 ]
 
 export function AppSidebar() {
   const pathname = usePathname()
+  const { role, signOut } = useRole()
+
+  const navItems = role === "business" ? businessNav : individualNav
 
   return (
     <Sidebar collapsible="icon">
@@ -85,22 +91,10 @@ export function AppSidebar() {
 
       <SidebarFooter>
         <SidebarMenu>
-          {bottomItems.map((item) => (
-            <SidebarMenuItem key={item.label}>
-              <SidebarMenuButton asChild tooltip={item.label}>
-                <Link href={item.href}>
-                  <item.icon className="h-4 w-4" />
-                  <span>{item.label}</span>
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          ))}
           <SidebarMenuItem>
-            <SidebarMenuButton asChild tooltip="Back to Home">
-              <Link href="/">
-                <LogOut className="h-4 w-4" />
-                <span>Back to Home</span>
-              </Link>
+            <SidebarMenuButton onClick={signOut} tooltip="Sign Out">
+              <LogOut className="h-4 w-4" />
+              <span>Sign Out</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

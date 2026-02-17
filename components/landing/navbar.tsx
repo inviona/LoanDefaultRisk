@@ -43,10 +43,10 @@ export function Navbar() {
 
         <div className="hidden items-center gap-3 md:flex">
           <Button variant="ghost" size="sm" asChild>
-            <Link href="/dashboard">Log In</Link>
+            <Link href="/auth/login">Log In</Link>
           </Button>
           <Button size="sm" asChild>
-            <Link href="/dashboard">Get Started</Link>
+            <Link href="/auth/sign-up">Get Started</Link>
           </Button>
         </div>
 
@@ -85,10 +85,10 @@ export function Navbar() {
             </Link>
             <div className="flex gap-3 pt-2">
               <Button variant="ghost" size="sm" asChild className="flex-1">
-                <Link href="/dashboard">Log In</Link>
+                <Link href="/auth/login">Log In</Link>
               </Button>
               <Button size="sm" asChild className="flex-1">
-                <Link href="/dashboard">Get Started</Link>
+                <Link href="/auth/sign-up">Get Started</Link>
               </Button>
             </div>
           </div>

@@ -47,7 +47,7 @@ export function Hero() {
               asChild
               className="h-12 px-8 text-base"
             >
-              <Link href="/dashboard">
+              <Link href="/auth/sign-up">
                 Start Free Assessment
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Link>
